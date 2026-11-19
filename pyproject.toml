@@ -1,0 +1,22 @@
+[project]
+name = "cos-erl"
+version = "0.1.0"
+description = "Contextual Operator Selection for Evolutionary Reinforcement Learning: a reproducible research implementation"
+requires-python = ">=3.10"
+dependencies = [
+    "gymnasium[mujoco]>=1.0",
+    "numpy>=1.24",
+    "torch>=2.0",
+    "matplotlib>=3.5",
+    "scipy>=1.9",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+# The modules are top-level packages (algorithms, operators, environments,
+# evaluation) imported from this directory. Scripts add the directory to sys.path
+# themselves, so an editable install is optional.
+[tool.setuptools]
+packages = ["algorithms", "operators", "environments", "evaluation"]

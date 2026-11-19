@@ -1,0 +1,15 @@
+# Smoke pilot: verify the audited loop end to end on the cheapest task.
+# One Reacher generation = 1000 training frames.
+name: smoke
+output_dir: runs
+defaults:
+  frames: 1000
+  device: cpu
+  threads: 1
+environments: [Reacher-v5]
+seeds: [57, 67]
+conditions:
+  - {mode: mutation}
+  - {mode: critic}
+  - {mode: random}
+  - {mode: linucb, features: full}

@@ -1,0 +1,8 @@
+runs/
+__pycache__/
+*.pyc
+*.pt
+*.npy
+*.csv
+*.png
+*.log

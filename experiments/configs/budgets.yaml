@@ -1,0 +1,16 @@
+# Extended training budgets for the longer-horizon tasks.
+# Locomotion consumes 20,000 frames per generation: 400,000 frames = 20 generations,
+# 1,000,000 frames = 50 generations. Reacher's 50-step horizon gives 100 generations
+# within 100,000 frames already.
+name: budgets
+output_dir: runs
+defaults:
+  device: cpu
+  threads: 1
+  mode: linucb
+  features: full
+environments: [HalfCheetah-v5, Swimmer-v5]
+seeds: [57, 67, 100, 101, 102, 103, 104, 105, 106, 107]
+conditions:
+  - {frames: 400000}
+  - {frames: 1000000}

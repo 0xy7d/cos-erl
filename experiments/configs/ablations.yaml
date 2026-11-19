@@ -1,0 +1,16 @@
+# Feature ablations: drop one context feature at a time, plus a shuffled-context control.
+name: ablations
+output_dir: runs
+defaults:
+  frames: 100000
+  device: cpu
+  threads: 1
+environments: [HalfCheetah-v5, Reacher-v5, Swimmer-v5]
+seeds: [57, 67, 100, 101, 102, 103, 104, 105, 106, 107]
+conditions:
+  - {mode: linucb, features: full}
+  - {mode: linucb, features: context_free}
+  - {mode: linucb, features: no_fitness_rank}
+  - {mode: linucb, features: no_novelty}
+  - {mode: linucb, features: no_progress}
+  - {mode: linucb, features: full, shuffle: true}

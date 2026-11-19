@@ -1,0 +1,15 @@
+# Main comparison: four selection rules, three tasks, ten seeds each.
+# 100,000 training frames = 100 Reacher generations / 5 locomotion generations.
+name: baselines
+output_dir: runs
+defaults:
+  frames: 100000
+  device: cpu
+  threads: 1
+environments: [HalfCheetah-v5, Reacher-v5, Swimmer-v5]
+seeds: [57, 67, 100, 101, 102, 103, 104, 105, 106, 107]
+conditions:
+  - {mode: mutation}
+  - {mode: critic}
+  - {mode: random}
+  - {mode: linucb, features: full}
