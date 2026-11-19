@@ -1,16 +1,22 @@
-# Extended training budgets for the longer-horizon tasks.
-# Locomotion consumes 20,000 frames per generation: 400,000 frames = 20 generations,
-# 1,000,000 frames = 50 generations. Reacher's 50-step horizon gives 100 generations
-# within 100,000 frames already.
+# Longer-budget comparison: all five selection methods at 400,000 and 1,000,000 frames.
+# Locomotion consumes 20,000 frames per generation, so 400k = 20 generations and 1M = 50.
+# COS-ERL is compared against the fixed/random baselines at the SAME budget, never against
+# a shorter-budget baseline.
 name: budgets
-output_dir: runs
+output_dir: runs_seedplan_v2
 defaults:
   device: cpu
   threads: 1
-  mode: linucb
-  features: full
 environments: [HalfCheetah-v5, Swimmer-v5]
-seeds: [57, 67, 100, 101, 102, 103, 104, 105, 106, 107]
+seeds: [300, 301, 302, 303, 304, 305, 306, 307, 308, 309]
 conditions:
-  - {frames: 400000}
-  - {frames: 1000000}
+  - {mode: mutation, frames: 400000}
+  - {mode: mutation, frames: 1000000}
+  - {mode: critic, frames: 400000}
+  - {mode: critic, frames: 1000000}
+  - {mode: random, frames: 400000}
+  - {mode: random, frames: 1000000}
+  - {mode: linucb, features: full, frames: 400000}
+  - {mode: linucb, features: full, frames: 1000000}
+  - {mode: linucb, features: context_free, frames: 400000}
+  - {mode: linucb, features: context_free, frames: 1000000}

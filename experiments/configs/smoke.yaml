@@ -1,7 +1,7 @@
 # Smoke pilot: verify the audited loop end to end on the cheapest task.
 # One Reacher generation = 1000 training frames.
 name: smoke
-output_dir: runs
+output_dir: runs_seedplan_v2
 defaults:
   frames: 1000
   device: cpu

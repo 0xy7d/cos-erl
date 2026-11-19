@@ -273,6 +273,7 @@ class COSERL:
         median = float(np.median(fitness))
         progress = progress_feature(median, self.previous_median)
         scale = max(1.0, float(np.std(fitness)))
+        best_parent_return = float(np.max(fitness))
         self.previous_median = median
         self.update_ddpg(self.train_frames - start_frames)
         states = self.guidance_states()
@@ -281,6 +282,7 @@ class COSERL:
         next_population = [copy.deepcopy(self.population[winner])]
         next_ids = [self.ids[winner]]
         candidate_models = list(self.population)
+        candidate_ids = list(self.ids)
         candidate_returns = [float(x) for x in fitness]
 
         parents, contexts = [], []
@@ -317,30 +319,39 @@ class COSERL:
             reward = paired_reward(child_return, float(fitness[parent_index]), scale)
             self.selector.update(arm, context, reward)
             child_id = f"g{generation}-offspring-{slot}"
+            parent_return = float(fitness[parent_index])
             event = {
                 "generation": generation, "train_frames": self.train_frames,
                 "parent_id": self.ids[parent_index], "parent_index": parent_index,
                 "offspring_id": child_id, "operator": operator,
                 "context": dict(zip(FEATURES, context)), "selector_scores": scores,
                 "paired_reset_seed": common_seed,
-                "parent_return": float(fitness[parent_index]), "offspring_return": child_return,
+                "parent_return": parent_return, "offspring_return": child_return,
+                "delta_return": child_return - parent_return,
+                "generation_best_parent_return": best_parent_return,
+                "beats_parent": bool(child_return > parent_return),
+                "beats_best_parent": bool(child_return > best_parent_return),
                 "reward_scale": scale, "selector_reward": reward,
                 "mutation_applied": mutation_applied,
                 "parameter_displacement_l2": displacement,
                 "probe_action_shift_rms": action_shift,
+                "is_clone": bool(displacement == 0.0),
                 "critic_q_before": q_before, "critic_gradient_norm": gradient_norm,
                 "ddpg_updates_at_operator_choice": self.gradient_updates,
             }
-            json_line(offspring_log, event)
             events.append(event)
             next_population.append(child)
             next_ids.append(child_id)
             candidate_models.append(child)
+            candidate_ids.append(child_id)
             candidate_returns.append(child_return)
 
         champion_index = int(np.argmax(candidate_returns))
         champion = copy.deepcopy(candidate_models[champion_index]).eval()
         reported_training_return = float(candidate_returns[champion_index])
+        champion_id = candidate_ids[champion_index]
+        champion_operator = ("parent" if champion_index < self.config.pop_size
+                             else events[champion_index - self.config.pop_size]["operator"])
         rl_start = self.train_frames
         self.rollout(self.learner.actor_cpu(), self._seed("training_reset", generation),
                      "rl", noise=True)
@@ -357,6 +368,11 @@ class COSERL:
             next_ids[worst] = injected_id
         self.population, self.ids = next_population, next_ids
 
+        for event in events:
+            event["reported_champion"] = bool(event["offspring_id"] == champion_id)
+            event["survived_to_next_population"] = bool(event["offspring_id"] in next_ids)
+            json_line(offspring_log, event)
+
         returns = self.report(champion, generation)
         counts = Counter(e["operator"] for e in events)
         synchronize(self.device)
@@ -372,6 +388,8 @@ class COSERL:
             "evaluation_return": float(np.mean(returns)),
             "evaluation_episode_returns": returns,
             "reported_training_return": reported_training_return,
+            "reported_champion_id": champion_id,
+            "reported_champion_operator": champion_operator,
             "population_fitness_mean": float(np.mean(fitness)),
             "population_fitness_median": median,
             "population_fitness_std": float(np.std(fitness)),
