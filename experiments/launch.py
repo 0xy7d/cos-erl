@@ -12,6 +12,7 @@ re-run via the manifest, so the launcher resumes after a crash or power loss.
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -83,12 +84,36 @@ def build_config(params):
     )
 
 
+REQUIRED_OUTPUTS = ("metadata.json", "metrics.jsonl", "offspring.jsonl",
+                    "selector.json", "final_weights.pt", "probe_states.npy")
+
+
+def is_complete(output):
+    output = Path(output)
+    return all((output / name).exists() for name in REQUIRED_OUTPUTS)
+
+
+def write_manifest_atomic(manifest_path, manifest):
+    tmp = manifest_path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(manifest, indent=2) + "\n")
+    os.replace(tmp, manifest_path)
+
+
+def unique_output_paths(jobs):
+    return len({p["output"] for p in jobs}) == len(jobs)
+
+
+def unique_run_identities(entries):
+    return len({(e["environment"], e["condition"], e["seed"]) for e in entries}) == len(entries)
+
+
 def run_one(params):
     """Run one grid cell. Returns None if already completed, or a result dict."""
     out = Path(params["output"])
-    # Skip only a *completed* run. A half-written directory (killed mid-run, or after
-    # sleep/power loss) is re-run from scratch: COSERL.run() truncates its JSONL logs.
-    if (out / "final_weights.pt").exists():
+    # Skip only a run whose required outputs are all present. A half-written directory
+    # (killed mid-run, or after sleep/power loss) is re-run from scratch: COSERL.run()
+    # truncates its JSONL logs.
+    if is_complete(out):
         return None
     base = {"environment": params["environment"], "condition": params["condition"],
             "seed": params["seed"], "output": str(out)}
@@ -103,16 +128,18 @@ def run_one(params):
     return base
 
 
-def record(manifest, manifest_path, result, i, total, params):
+def record(manifest, manifest_path, failures_path, result, i, total, params):
     if result is None:
         print(f"[{i}/{total}] skip {params['environment']} {params['condition']} "
               f"seed={params['seed']} (already done)", flush=True)
     elif "error" in result:
+        with failures_path.open("a") as f:
+            f.write(json.dumps(result) + "\n")
         print(f"[{i}/{total}] FAIL {result['environment']} {result['condition']} "
               f"seed={result['seed']}: {result['error']}", flush=True)
     else:
         manifest.append(result)
-        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+        write_manifest_atomic(manifest_path, manifest)
         print(f"[{i}/{total}] done {result['environment']} {result['condition']} "
               f"seed={result['seed']} {result['wall_seconds']:.0f}s", flush=True)
 
@@ -151,8 +178,16 @@ def main():
         params["condition"] = label
         params["output"] = str(root / params["environment"] / label / f"seed{params['seed']}")
 
+    if not unique_output_paths(jobs):
+        raise RuntimeError("grid produces duplicate output paths")
+    if not unique_run_identities(jobs):
+        raise RuntimeError("grid contains duplicate (environment, condition, seed) cells")
+
     manifest_path = root / "manifest.json"
+    failures_path = root / "failures.jsonl"
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else []
+    if not unique_run_identities(manifest):
+        raise RuntimeError("manifest contains duplicate run identities")
     done = {(m["environment"], m["condition"], m["seed"]) for m in manifest}
     todo = [j for j in jobs if (j["environment"], j["condition"], j["seed"]) not in done]
 
@@ -161,7 +196,7 @@ def main():
 
     if args.jobs <= 1:
         for i, params in enumerate(todo, 1):
-            record(manifest, manifest_path, run_one(params), i, len(todo), params)
+            record(manifest, manifest_path, failures_path, run_one(params), i, len(todo), params)
     else:
         from concurrent.futures import ProcessPoolExecutor, as_completed
 
@@ -169,7 +204,8 @@ def main():
             futures = {pool.submit(run_one, p): p for p in todo}
             for i, future in enumerate(as_completed(futures), 1):
                 params = futures[future]
-                record(manifest, manifest_path, future.result(), i, len(todo), params)
+                record(manifest, manifest_path, failures_path, future.result(),
+                       i, len(todo), params)
 
     print(f"Done: {len(manifest)} runs in {time.perf_counter() - start:.1f}s", flush=True)
 

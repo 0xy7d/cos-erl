@@ -25,6 +25,7 @@ import torch
 from algorithms import ddpg
 from algorithms.contextual_selector import FEATURES, OPERATORS, Selector
 from algorithms.replay import ReplayMemory, Transition
+from algorithms.seed_manager import stream_rng, stream_seed
 from environments import make_env
 from operators import Mutator, critic_guidance_step
 
@@ -126,7 +127,7 @@ class COSERL:
         self.config = config
         self.started = time.perf_counter()
         torch.set_num_threads(config.threads)
-        torch.manual_seed(config.seed)  # only network initialisation uses the global torch RNG
+        torch.manual_seed(stream_seed(config.seed, config.environment, "torch_init"))
         self.device = resolve_device(config.device)
         self.train_env = make_env(config.environment)
         self.eval_env = make_env(config.environment)
@@ -137,14 +138,16 @@ class COSERL:
                            for _ in range(config.pop_size)]
         self.ids = [f"initial-{j}" for j in range(config.pop_size)]
         self.learner = ddpg.DDPG(state_dim, action_dim, device=self.device)
-        self.memory = ReplayMemory(config.buffer_size, seed=config.seed + 60000)
-        self.noise = ddpg.OUNoise(action_dim, seed=config.seed + 61000)
+        self.memory = ReplayMemory(config.buffer_size,
+                                   seed=stream_seed(config.seed, config.environment, "replay"))
+        self.noise = ddpg.OUNoise(action_dim,
+                                  seed=stream_seed(config.seed, config.environment, "ou"))
         self.mutator = Mutator(strength=config.mutation_strength,
                                probability=config.mutation_probability)
-        self.selector = Selector(config.mode, config.features, config.alpha,
-                                 config.lambda_reg, config.seed + 70000)
-        self.parent_rng = np.random.default_rng(config.seed + 80000)
-        self.guidance_rng = np.random.default_rng(config.seed + 90000)
+        self.selector = Selector(config.mode, config.features, config.alpha, config.lambda_reg,
+                                 stream_seed(config.seed, config.environment, "selector"))
+        self.parent_rng = stream_rng(config.seed, config.environment, "parent_selection")
+        self.guidance_rng = stream_rng(config.seed, config.environment, "critic_guidance")
         self.train_frames = 0
         self.eval_frames = 0
         self.gradient_updates = 0
@@ -161,6 +164,14 @@ class COSERL:
             for parameter in model.parameters():
                 digest.update(parameter.detach().cpu().numpy().tobytes())
         return digest.hexdigest()
+
+    def _seed(self, stream, *coords):
+        """Stable integer seed for a named stream (Gymnasium resets, mutation RNG)."""
+        return stream_seed(self.config.seed, self.config.environment, stream, *coords)
+
+    def _rng(self, stream, *coords):
+        """Wide NumPy generator for a named stream."""
+        return stream_rng(self.config.seed, self.config.environment, stream, *coords)
 
     def rollout(self, actor, seed, role, noise=False):
         reporting = role == "evaluation"
@@ -234,7 +245,7 @@ class COSERL:
         return torch.cat([self.memory.memory[int(j)].state for j in indices])
 
     def report(self, champion, generation):
-        return [self.rollout(champion, self.config.seed + 10000 + generation * 10 + j,
+        return [self.rollout(champion, self._seed("evaluation", generation, j),
                              "evaluation")
                 for j in range(self.config.eval_episodes)]
 
@@ -243,14 +254,14 @@ class COSERL:
         selector sees the same marginal distribution but no parent-feature association.
         Population progress is shared within a generation and so is left in place."""
         arr = np.asarray(contexts, dtype=np.float64)
-        rng = np.random.default_rng(self.config.seed + 500000 + generation)
+        rng = self._rng("context_shuffle", generation)
         for col in (1, 2):
             arr[:, col] = rng.permutation(arr[:, col])
         return arr.tolist()
 
     def generation(self, generation, offspring_log):
         start_frames = self.train_frames
-        common_seed = self.config.seed + 100000 + generation
+        common_seed = self._seed("paired_reset", generation)
         self.probe_candidates = []
         fitness = np.array(
             [self.rollout(actor, common_seed, "parents") for actor in self.population],
@@ -292,7 +303,7 @@ class COSERL:
             child = copy.deepcopy(parent).eval()
             mutation_applied, q_before, gradient_norm = False, None, None
             if operator == "mutation":
-                mutation_seed = self.config.seed + 400000 + generation * self.config.pop_size + slot
+                mutation_seed = self._seed("mutation", generation, slot)
                 mutation_applied = self.mutator.mutate(child, mutation_seed)
             else:
                 q_before, gradient_norm = critic_guidance_step(
@@ -331,7 +342,7 @@ class COSERL:
         champion = copy.deepcopy(candidate_models[champion_index]).eval()
         reported_training_return = float(candidate_returns[champion_index])
         rl_start = self.train_frames
-        self.rollout(self.learner.actor_cpu(), self.config.seed + 300000 + generation,
+        self.rollout(self.learner.actor_cpu(), self._seed("training_reset", generation),
                      "rl", noise=True)
         child_and_rl_frames = (self.train_frames - start_frames
                                - self.config.pop_size * self.max_steps)
