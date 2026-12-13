@@ -1,0 +1,132 @@
+"""Artifact-level reconstruction checks, independent of the historical archive."""
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+SPEC = importlib.util.spec_from_file_location(
+    'thesis_reproduction', Path(__file__).resolve().parents[1] / 'analysis/thesis_reproduction.py')
+thesis = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(thesis)
+
+
+def dump(path, value):
+    path.write_text(json.dumps(value))
+
+
+def fixture_run(path, mode='mutation', seed=57):
+    path.mkdir()
+    metadata = dict(environment='Swimmer-v5', mode=mode, seed=seed, protocol_version=1,
+                    requested_train_frames=100000, evaluation_episodes_per_generation=5,
+                    threads=1, device='cpu', initial_networks_sha256='same', probe_sha256='same')
+    dump(path / 'metadata.json', metadata)
+    records, events = [], []
+    for g in range(1, 6):
+        counts = {'mutation': 9 if mode != 'critic' else 0,
+                  'critic': 9 if mode == 'critic' else 0}
+        records.append(dict(metadata, generation=g, train_frames=g*20000,
+                            gradient_updates=g*20000, evaluation_frames=g*5000,
+                            training_frames_by_role=dict(parents=g*10000, offspring=g*9000, rl=g*1000),
+                            evaluation_return=float(g), evaluation_episode_returns=[float(g)]*5,
+                            operator_counts=counts,
+                            selector_total_counts={k: v*g for k, v in counts.items()}))
+        for slot in range(1, 10):
+            events.append(dict(generation=g, offspring_id=f'g{g}-{slot}',
+                               operator='critic' if mode == 'critic' else 'mutation',
+                               paired_reset_seed=seed+100000+g))
+    for name, values in (('metrics.jsonl', records), ('offspring.jsonl', events)):
+        (path / name).write_text(''.join(json.dumps(r)+'\n' for r in values))
+    dump(path / 'selector.json', {'counts': {k: v*5 for k, v in counts.items()}})
+    return path
+
+
+def change_record(path, filename, index, field, value):
+    records = thesis.jsonl(path / filename)
+    records[index][field] = value
+    (path / filename).write_text(''.join(json.dumps(r)+'\n' for r in records))
+
+
+def test_real_artifact_reducers(tmp_path):
+    result = thesis.validate_run(fixture_run(tmp_path / 'run'))
+    assert result['errors'] == []
+    assert (result['primary'], result['final'], result['mutation'], result['critic']) == (3, 5, 45, 0)
+    assert len(result['hashes']) == 4
+
+
+@pytest.mark.parametrize('filename,index,field,value,message', [
+    ('metrics.jsonl', 0, 'generation', 0, 'checkpoint completeness'),
+    ('metrics.jsonl', 4, 'gradient_updates', 99999, 'gradient_updates mismatch'),
+    ('metrics.jsonl', 0, 'evaluation_episode_returns', [1]*4, 'five-episode'),
+    ('metrics.jsonl', 0, 'evaluation_return', 99, 'five-episode'),
+    ('metrics.jsonl', 0, 'seed', 67, 'identity mismatch'),
+    ('metrics.jsonl', 0, 'training_frames_by_role', {}, 'training_frames_by_role'),
+    ('offspring.jsonl', 0, 'operator', 'critic', 'mode operator'),
+    ('offspring.jsonl', 0, 'paired_reset_seed', 0, 'reset seed'),
+    ('offspring.jsonl', 0, 'generation', 9, 'generation range'),
+])
+def test_boundary_failures(tmp_path, filename, index, field, value, message):
+    path = fixture_run(tmp_path / 'run')
+    change_record(path, filename, index, field, value)
+    result = thesis.validate_run(path)
+    assert result['status'] == 'mismatch'
+    assert any(message in e for e in result['errors'])
+
+
+def test_missing_corrupt_empty_and_identity(tmp_path):
+    assert thesis.validate_run(tmp_path / 'absent')['status'] == 'missing'
+    path = fixture_run(tmp_path / 'run')
+    assert thesis.validate_run(path, ('Reacher-v5', 'mutation', 57))['status'] == 'mismatch'
+    (path / 'metrics.jsonl').write_text('')
+    assert thesis.validate_run(path)['status'] == 'mismatch'
+    (path / 'metadata.json').write_text('{')
+    assert thesis.validate_run(path)['status'] == 'mismatch'
+
+
+def test_exact_cells_and_duplicate_identity(tmp_path):
+    path = fixture_run(tmp_path / 'run')
+    runs = thesis.evaluate([(None, path), (None, path)])
+    assert any('duplicate' in ' '.join(r['errors']) for r in runs)
+    assert sum(r['status'] == 'missing' for r in runs) == 23
+    assert len(thesis.evaluate([])) == 24
+
+
+def test_table_reducers_keep_seed_as_unit():
+    runs = [dict(identity=('Swimmer-v5', 'mutation', s), status='complete',
+                 primary=p, final=f) for s, p, f in ((57, 35.4, 47.42), (67, 40, 50))]
+    rows = thesis.table_rows(runs, 'test')
+    chosen = [r for r in rows if r['environment'] == 'Swimmer-v5' and r['mode'] == 'mutation']
+    assert [r['actual'] for r in chosen] == [37.7, 48.71]
+    assert all(r['numerical_match'] == 'match' for r in chosen)
+    assert any(r['numerical_match'] == 'missing' for r in rows)
+
+
+def test_manifest_uses_metadata_not_condition(tmp_path):
+    path = fixture_run(tmp_path / 'run', seed=99)
+    manifest = tmp_path / 'manifest.json'
+    dump(manifest, [dict(output=str(path), condition='critic', environment='wrong', seed=57)])
+    runs = thesis.evaluate(thesis.manifest_paths(manifest), revised=True)
+    assert runs[0]['identity'] == ('Swimmer-v5', 'mutation', 99)
+    assert runs[0]['status'] == 'mismatch'
+    assert any('unexpected thesis cell' in error for error in runs[0]['errors'])
+    assert any('SeedSequence' in x for x in runs[0]['deviations'])
+    dump(manifest, [])
+    with pytest.raises(ValueError, match='nonempty'):
+        thesis.manifest_paths(manifest)
+
+
+def test_cli_requires_explicit_archive_root(capsys):
+    with pytest.raises(SystemExit) as exc:
+        thesis.main([])
+    assert exc.value.code == 2
+    assert '--archive-root' in capsys.readouterr().err
+
+
+def test_cli_empty_archive_nonzero_and_safe_outputs(tmp_path):
+    report, output = tmp_path / 'report.md', tmp_path / 'table.csv'
+    assert thesis.main(['--archive-root', str(tmp_path / 'absent'), '--report', str(report),
+                        '--output', str(output)]) == 1
+    assert 'missing' in report.read_text()
+    with pytest.raises(SystemExit):
+        thesis.main(['--archive-root', str(tmp_path / 'absent'),
+                     '--report', str(report), '--output', str(output)])
