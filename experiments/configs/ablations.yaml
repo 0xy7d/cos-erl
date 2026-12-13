@@ -1,6 +1,6 @@
 # Feature ablations: drop one context feature at a time, plus a shuffled-context control.
 name: ablations
-output_dir: runs_seedplan_v2
+output_dir: run
 defaults:
   frames: 100000
   device: cpu

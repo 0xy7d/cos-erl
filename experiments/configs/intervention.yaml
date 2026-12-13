@@ -2,7 +2,7 @@
 # Each condition varies one arm's scale; development seeds only (final confirmation
 # uses seeds 300-309, never these).
 name: intervention
-output_dir: runs_seedplan_v2
+output_dir: run
 defaults:
   frames: 100000
   device: cpu

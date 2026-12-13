@@ -72,7 +72,7 @@ def main():
     if failures:
         print(f"GATE FAILED: {', '.join(failures)}")
         return 1
-    print("GATE PASSED: safe to launch the experiment grid into runs_seedplan_v2/")
+    print("GATE PASSED: safe to launch the experiment grid into run/")
     return 0
 
 

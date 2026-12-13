@@ -14,6 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from algorithms.seed_manager import STREAMS, stream_seed
 
+ROOT = Path(__file__).resolve().parents[1]
+REPORT = ROOT / "run/checks/SEED_AUDIT.md"
+
 ENVS = ["HalfCheetah-v5", "Reacher-v5", "Swimmer-v5"]
 ROOTS = [57, 67, 100, 101, 102, 103, 104, 105, 106, 107,
          200, 201, 202, 203, 204,
@@ -53,6 +56,7 @@ def positions():
 
 
 def main():
+    REPORT.parent.mkdir(parents=True, exist_ok=True)
     seen = {}
     collisions = []
     per_stream = {}
@@ -106,16 +110,16 @@ def main():
         lines.append("")
         for env, root, stream, coords, other in collisions[:50]:
             lines.append(f"- {env} seed={root} `{stream}` {coords} == {other}")
-        Path("SEED_AUDIT.md").write_text("\n".join(lines) + "\n")
-        print(f"SEED_AUDIT.md: FAIL ({len(collisions)} collisions)")
+        REPORT.write_text("\n".join(lines) + "\n")
+        print(f"{REPORT}: FAIL ({len(collisions)} collisions)")
         return 1
 
     lines.append("## RESULT: PASS")
     lines.append("")
     lines.append(f"No duplicate derived seed across {total:,} audited positions. "
                  "Determinism is guaranteed by SeedSequence; see `tests/test_seed_manager.py`.")
-    Path("SEED_AUDIT.md").write_text("\n".join(lines) + "\n")
-    print(f"SEED_AUDIT.md: PASS ({total:,} positions, 0 collisions)")
+    REPORT.write_text("\n".join(lines) + "\n")
+    print(f"{REPORT}: PASS ({total:,} positions, 0 collisions)")
     return 0
 
 

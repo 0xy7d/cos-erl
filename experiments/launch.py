@@ -170,7 +170,7 @@ def main():
     if args.limit:
         jobs = jobs[:args.limit]
 
-    root = Path(cfg.get("output_dir", "runs")) / cfg["name"]
+    root = Path(__file__).resolve().parents[1] / cfg.get("output_dir", "run") / cfg["name"]
     root.mkdir(parents=True, exist_ok=True)
     varying = varying_keys(jobs)
     for params in jobs:

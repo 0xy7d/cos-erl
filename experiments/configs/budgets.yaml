@@ -1,22 +1,17 @@
-# Longer-budget comparison: all five selection methods at 400,000 and 1,000,000 frames.
-# Locomotion consumes 20,000 frames per generation, so 400k = 20 generations and 1M = 50.
-# COS-ERL is compared against the fixed/random baselines at the SAME budget, never against
-# a shorter-budget baseline.
+# Longer-budget comparison: five methods at 400,000 frames only.
+# Each locomotion run has 20 generations and 180 operator decisions.
+# All methods use the same budget and matched seeds; hyperparameters are unchanged.
 name: budgets
-output_dir: runs_seedplan_v2
+output_dir: run
 defaults:
+  frames: 400000
   device: cpu
   threads: 1
 environments: [HalfCheetah-v5, Swimmer-v5]
 seeds: [300, 301, 302, 303, 304, 305, 306, 307, 308, 309]
 conditions:
-  - {mode: mutation, frames: 400000}
-  - {mode: mutation, frames: 1000000}
-  - {mode: critic, frames: 400000}
-  - {mode: critic, frames: 1000000}
-  - {mode: random, frames: 400000}
-  - {mode: random, frames: 1000000}
-  - {mode: linucb, features: full, frames: 400000}
-  - {mode: linucb, features: full, frames: 1000000}
-  - {mode: linucb, features: context_free, frames: 400000}
-  - {mode: linucb, features: context_free, frames: 1000000}
+  - {mode: mutation}
+  - {mode: critic}
+  - {mode: random}
+  - {mode: linucb, features: full}
+  - {mode: linucb, features: context_free}

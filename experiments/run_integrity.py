@@ -13,23 +13,25 @@ from experiments.launch import (condition_label, expand, is_complete,
                                 unique_output_paths, unique_run_identities,
                                 varying_keys)
 
-CONFIGS = ["baselines", "context_free", "ablations", "intervention", "budgets"]
-OUTPUT_ROOT = "runs_seedplan_v2"
+ROOT = Path(__file__).resolve().parents[1]
+CONFIGS = ["baselines", "ablations", "intervention", "budgets", "thesis_reproduction"]
+OUTPUT_ROOT = ROOT / "run"
+REPORT = OUTPUT_ROOT / "checks/RUN_INTEGRITY.md"
 
 
 def main():
     lines = ["# RUN_INTEGRITY", "",
              "Launcher guards (`experiments/launch.py`) verified against every configured "
-             "grid. New experiments use `runs_seedplan_v2/`, never the historical `runs/`.", ""]
+             "grid. New experiments use the project-local `run/` directory.", ""]
     problems = []
     rows = []
     for name in CONFIGS:
-        cfg = yaml.safe_load(Path(f"experiments/configs/{name}.yaml").read_text())
+        cfg = yaml.safe_load((ROOT / f"experiments/configs/{name}.yaml").read_text())
         jobs = expand(cfg)
         varying = varying_keys(jobs)
         for j in jobs:
             j["condition"] = condition_label(j, varying)
-            j["output"] = str(Path(OUTPUT_ROOT) / cfg["name"] / j["environment"]
+            j["output"] = str(ROOT / cfg.get("output_dir", "run") / cfg["name"] / j["environment"]
                               / j["condition"] / f"seed{j['seed']}")
         ok_paths = unique_output_paths(jobs)
         ok_ids = unique_run_identities(jobs)
@@ -79,8 +81,9 @@ def main():
     else:
         lines.append("## RESULT: PASS")
 
-    Path("RUN_INTEGRITY.md").write_text("\n".join(lines) + "\n")
-    print(f"RUN_INTEGRITY.md: {'FAIL' if problems else 'PASS'} "
+    REPORT.parent.mkdir(parents=True, exist_ok=True)
+    REPORT.write_text("\n".join(lines) + "\n")
+    print(f"{REPORT}: {'FAIL' if problems else 'PASS'} "
           f"({len(CONFIGS)} configs)")
     return 1 if problems else 0
 

@@ -9,7 +9,7 @@ Offspring are not independent replicates: the script aggregates within a run fir
 then across root seeds.
 
 Usage:
-  python analysis/offspring_diagnostics.py runs_seedplan_v2/baselines/manifest.json
+  python analysis/offspring_diagnostics.py run/baselines/manifest.json
   python analysis/offspring_diagnostics.py <run_dir> [<run_dir> ...]
 """
 

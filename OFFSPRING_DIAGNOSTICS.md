@@ -35,8 +35,8 @@ no extra instrumentation is required.
 ## Analysis
 
 ```bash
-python analysis/offspring_diagnostics.py runs_seedplan_v2/baselines/manifest.json \
-  --csv analysis/offspring_diagnostics.csv
+python analysis/offspring_diagnostics.py run/baselines/manifest.json \
+  --csv run/baselines/analysis/offspring_diagnostics.csv
 ```
 
 Aggregates per run first (offspring are not independent replicates), then across root
@@ -45,22 +45,9 @@ improvement, beats-parent rate, beats-best-parent rate, champion rate, next-gene
 parent-selection rate and mean count, clone rate, mean parameter displacement, mean
 behavioural shift, and mean selector reward.
 
-## Smoke demonstration (illustrative only)
+## Interpretation
 
-A two-generation Reacher smoke (18 offspring, one seed) confirms the fields and tool,
-but is far too small for conclusions:
-
-| Operator | n | mean delta | beats parent | clone rate | mean displacement |
-|---|---|---|---|---|---|
-| critic | 14 | +0.16 | 0.57 | 0.00 | 0.100 |
-| mutation | 4 | -1.66 | 0.00 | 0.25 | 5.886 |
-
-This is consistent with the magnitude asymmetry already noted in the thesis (critic step
-L2 = 0.1, mutation displacement larger and variable), but it is a single seed and cannot
-support a finding.
-
-## Findings
-
-**PENDING** - populates after the Phase 6 confirmatory run. The hypothesis (consistent
-critic vs sparse-but-valuable mutation) is to be resolved with offspring-level evidence
-across ten confirmatory seeds per condition, not assumed.
+Use only the fresh baseline artifacts for the current comparison: five methods,
+three tasks, seeds 300-309 and 100,000 training frames per run. Historical diagnostics
+are not baseline evidence. A bounded smoke checks instrumentation, not performance.
+The critic-versus-mutation hypothesis is a question to test, not an assumed finding.

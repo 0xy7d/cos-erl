@@ -1,7 +1,7 @@
-# Main comparison: four selection rules, three tasks, ten confirmatory seeds each.
+# Main comparison: five selection rules, three tasks, ten matched confirmatory seeds.
 # 100,000 training frames = 100 Reacher generations / 5 locomotion generations.
 name: baselines
-output_dir: runs_seedplan_v2
+output_dir: run
 defaults:
   frames: 100000
   device: cpu
@@ -13,3 +13,4 @@ conditions:
   - {mode: critic}
   - {mode: random}
   - {mode: linucb, features: full}
+  - {mode: linucb, features: context_free}

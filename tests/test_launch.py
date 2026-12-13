@@ -11,7 +11,7 @@ from experiments.launch import (condition_label, expand, is_complete,
                                 unique_output_paths, unique_run_identities,
                                 varying_keys)
 
-CONFIGS = ["baselines", "context_free", "ablations", "intervention", "budgets"]
+CONFIGS = ["baselines", "ablations", "intervention", "budgets", "smoke", "thesis_reproduction"]
 
 
 def _load(name):
@@ -29,6 +29,22 @@ def test_no_label_collision_in_any_config():
         assert len(keys) == len(jobs), f"{name} has a label collision"
 
 
+def test_baselines_compare_all_methods_on_the_same_seeds_and_budget():
+    _, jobs = _load("baselines")
+    expected = {("mutation", None), ("critic", None), ("random", None),
+                ("linucb", "full"), ("linucb", "context_free")}
+    cells = {}
+    for job in jobs:
+        assert job["frames"] == 100000
+        cells.setdefault((job["environment"], job["seed"]), set()).add(
+            (job["mode"], job.get("features")))
+    assert set(cells) == {(env, seed) for env in
+                         ("HalfCheetah-v5", "Reacher-v5", "Swimmer-v5")
+                         for seed in range(300, 310)}
+    assert all(methods == expected for methods in cells.values())
+    assert len(jobs) == 150
+
+
 def test_different_param_combos_produce_distinct_labels():
     _, jobs = _load("intervention")
     varying = varying_keys(jobs)
@@ -36,11 +52,19 @@ def test_different_param_combos_produce_distinct_labels():
     assert len({condition_label(j, varying) for j in jobs}) == 5
 
 
-def test_budget_conditions_produce_distinct_labels():
+def test_longer_budget_changes_only_frames_for_all_matched_methods():
+    _, baseline = _load("baselines")
     _, jobs = _load("budgets")
+    def identity(job):
+        return job["environment"], job["seed"], job["mode"], job.get("features")
+    short = {identity(job): job for job in baseline
+             if job["environment"] in ("HalfCheetah-v5", "Swimmer-v5")}
+    assert len(jobs) == 100
+    assert {identity(job) for job in jobs} == set(short)
+    for job in jobs:
+        assert job == dict(short[identity(job)], frames=400000)
     varying = varying_keys(jobs)
-    assert "frames" in varying
-    assert len({condition_label(j, varying) for j in jobs}) == 2
+    assert len({condition_label(job, varying) for job in jobs}) == 5
 
 
 def test_is_complete_requires_all_outputs(tmp_path):
