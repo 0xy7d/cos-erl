@@ -1,8 +1,8 @@
 # Intervention-magnitude control: match mutation and critic-guidance displacement.
-# Each condition varies one arm's scale while the other stays at its default.
-# Tune on development seeds only; do not reuse for the final evaluation.
+# Each condition varies one arm's scale; development seeds only (final confirmation
+# uses seeds 300-309, never these).
 name: intervention
-output_dir: runs
+output_dir: run
 defaults:
   frames: 100000
   device: cpu
@@ -10,7 +10,7 @@ defaults:
   mode: linucb
   features: full
 environments: [HalfCheetah-v5, Reacher-v5, Swimmer-v5]
-seeds: [57, 67, 100, 101, 102]
+seeds: [200, 201, 202, 203, 204]
 conditions:
   - {mutation_strength: 0.1, critic_step: 0.1}
   - {mutation_strength: 0.03, critic_step: 0.1}

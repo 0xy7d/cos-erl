@@ -3,7 +3,7 @@
 
 Example:
   python examples/run_single.py --env Reacher-v5 --frames 2000 --seed 57 \
-      --mode linucb --features full --output runs/reacher-demo
+      --mode linucb --features full --output run/reacher-demo
 """
 
 import argparse

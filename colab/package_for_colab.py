@@ -23,6 +23,7 @@ FILES = [
     "operators/critic_guidance.py",
     "algorithms/__init__.py",
     "algorithms/replay.py",
+    "algorithms/seed_manager.py",
     "algorithms/ddpg.py",
     "algorithms/contextual_selector.py",
     "algorithms/fixed_mutation.py",
@@ -35,6 +36,13 @@ FILES = [
     "experiments/launch.py",
     "experiments/configs/smoke.yaml",
     "experiments/configs/baselines.yaml",
+    "experiments/configs/ablations.yaml",
+    "experiments/configs/intervention.yaml",
+    "experiments/configs/budgets.yaml",
+    "experiments/configs/thesis_reproduction.yaml",
+    "analysis/final_report.py",
+    "analysis/context_audit.py",
+    "analysis/thesis_reproduction.py",
 ]
 
 
@@ -67,7 +75,7 @@ def build_notebook():
 
     cells.append(code_cell(
         "!mkdir -p cos-erl/environments cos-erl/operators cos-erl/algorithms "
-        "cos-erl/evaluation cos-erl/experiments/configs"))
+        "cos-erl/evaluation cos-erl/experiments/configs cos-erl/analysis"))
 
     for rel in FILES:
         content = (ROOT / rel).read_text()
@@ -91,7 +99,7 @@ def build_notebook():
         "CONDITIONS = [('mutation', None), ('critic', None), ('random', None),\n"
         "              ('linucb', 'full'), ('linucb', 'context_free')]\n"
         "\n"
-        "base = Path('/content/runs/smoke')\n"
+        "base = Path('/content/cos-erl/run/smoke')\n"
         "curves, finals, offspring = {}, {}, {}\n"
         "for mode, feat in CONDITIONS:\n"
         "    label = mode if feat is None else f'{mode}_{feat}'\n"
@@ -117,6 +125,30 @@ def build_notebook():
         "plt.show()\n"
         "plots.operator_allocation(offspring, 'critic').set_title(ENV)\n"
         "plt.show()"))
+
+    cells.append(markdown_cell(
+        "## Fresh comparison and optional evaluation\n\n"
+        "The smoke checks correctness, not performance. Current artifacts stay under "
+        "`/content/cos-erl/run/`. From `/content/cos-erl`, launch the fresh baseline "
+        "explicitly with `python experiments/launch.py experiments/configs/baselines.yaml "
+        "--jobs 4`: five methods (including intercept-only LinUCB), three tasks, seeds "
+        "300-309 and 100,000 training frames each, for 150 runs on CPU with one thread "
+        "per run. Adjust workers to the hosted runtime. Do not launch a second "
+        "context-free grid. Other available configs are `smoke`, `ablations`, "
+        "`intervention`, `budgets` and `thesis_reproduction`; none runs automatically.\n\n"
+        "Use `python analysis/final_report.py run/baselines/manifest.json --report "
+        "run/baselines/analysis/reproducibility_report.md --out "
+        "run/baselines/analysis/reproducibility.csv` for paired baseline reports. "
+        "Standalone overall report defaults are under `run/analysis/`.\n\n"
+        "The optional `thesis_reproduction.yaml` design has 24 runs. Evaluate its "
+        "manifest with `python analysis/thesis_reproduction.py --manifest "
+        "run/thesis_reproduction/manifest.json --archive-root /content/thesis_archive "
+        "--report run/analysis/revised_thesis.md --output run/analysis/revised_thesis.csv`. "
+        "Upload the original thesis `runs/` directory to `/content/thesis_archive` "
+        "first; historical artifacts are not embedded. Missing archives fail explicitly. "
+        "The revised SeedSequence streams differ from the original offset streams. "
+        "Archived reconstruction and fresh performance comparison remain separate; "
+        "neither a smoke nor an archive match establishes statistical advantage."))
 
     return {
         "cells": cells,

@@ -12,7 +12,7 @@ the 5 reporting episodes of the final checkpoint, then compares the mean to the 
 already recorded in metrics.jsonl. No training, no replay, no CUDA.
 
 Usage:
-  python examples/evaluate_checkpoint.py runs/baselines/Reacher-v5/linucb_full/seed57
+  python examples/evaluate_checkpoint.py run/baselines/Reacher-v5/linucb_full/seed300
   python examples/evaluate_checkpoint.py <run_dir> --which learner_actor
   python examples/evaluate_checkpoint.py <run_dir> --which population
 """

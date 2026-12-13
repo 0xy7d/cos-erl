@@ -2,7 +2,7 @@
 """Summarise a launch manifest: per-condition tables, curves and scatter plots.
 
 Example:
-  python examples/analyze_results.py runs/baselines/manifest.json --out analysis/baselines
+  python examples/analyze_results.py run/baselines/manifest.json --out run/analysis/baselines
 """
 
 import argparse
@@ -30,7 +30,7 @@ def group_by_environment(manifest):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("manifest", type=Path)
-    p.add_argument("--out", type=Path, default=Path("analysis"))
+    p.add_argument("--out", type=Path, default=Path(__file__).resolve().parents[1] / "run/analysis")
     p.add_argument("--operator", default="critic", help="operator for the allocation plot")
     a = p.parse_args()
 
